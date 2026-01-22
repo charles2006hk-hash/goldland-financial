@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>金田汽車財務 v7.0 | Auto-Accounting</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* --- 1. 核心變數 --- */
+        :root {
+            --sidebar: #0f172a; --sidebar-active: #1e293b; --accent: #2563eb;
+            --bg: #f1f5f9; --text: #334155; --border: #cbd5e1;
+            --success: #166534; --danger: #b91c1c; --card-bg: #ffffff;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; }
+
+        /* --- 2. 佈局 --- */
+        aside { width: 260px; background: var(--sidebar); color: #94a3b8; display: flex; flex-direction: column; flex-shrink: 0; }
+        .brand { height: 60px; display: flex; align-items: center; padding: 0 20px; font-weight: 900; color: white; font-size: 18px; border-bottom: 1px solid #334155; }
+        .menu { flex: 1; overflow-y: auto; padding: 10px 0; }
+        .label { padding: 15px 20px 5px; font-size: 10px; font-weight: 700; text-transform: uppercase; color: #475569; letter-spacing: 1px; }
+        .nav-item { padding: 10px 20px; cursor: pointer; display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 500; border-left: 3px solid transparent; transition: 0.2s; }
+        .nav-item:hover { color: white; background: rgba(255,255,255,0.05); }
+        .nav-item.active { background: var(--sidebar-active); color: white; border-left-color: var(--accent); }
+
+        main { flex: 1; display: flex; flex-direction: column; position: relative; }
+        header { height: 60px; background: white; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; flex-shrink: 0; }
+        .view { position: absolute; inset: 0; top: 60px; padding: 20px; display: none; flex-direction: column; overflow: hidden; }
+        .view.active { display: flex; }
+
+        /* --- 3. UI 元件 --- */
+        .btn { padding: 6px 12px; border-radius: 6px; font-size: 13px; font-weight: 600; border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s; }
+        .btn-primary { background: var(--sidebar); color: white; } .btn-primary:hover { background: #334155; }
+        .btn-accent { background: var(--accent); color: white; } .btn-accent:hover { background: #1d4ed8; }
+        .btn-outline { background: white; border-color: var(--border); color: var(--text); } .btn-outline:hover { background: #f8fafc; }
+        .btn-danger { background: #fee2e2; color: var(--danger); }
+        .btn-active { background: var(--accent); color: white; border-color: var(--accent); }
+        .btn-sm { font-size: 11px; padding: 4px 8px; }
+        input, select { height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; outline: none; width: 100%; background: white; }
+        
+        .tag-pill { display: inline-flex; align-items: center; padding: 2px 8px; background: #e2e8f0; border-radius: 12px; font-size: 11px; margin-right: 5px; margin-bottom: 5px; color: #475569; }
+        .tag-delete { margin-left: 5px; cursor: pointer; color: #94a3b8; } .tag-delete:hover { color: var(--danger); }
+
+        /* --- 4. 表格與批量操作 --- */
+        .table-wrap { flex: 1; overflow: auto; background: white; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+        table { width: 100%; border-collapse: collapse; min-width: 800px; font-size: 13px; }
+        th { background: #f1f5f9; color: #475569; padding: 12px; text-align: left; position: sticky; top: 0; border-bottom: 2px solid var(--border); font-weight: 700; z-index: 10; cursor: pointer; user-select: none; }
+        td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; }
+        tr:hover { background: #f8fafc; }
+        .num { font-family: 'Consolas', monospace; font-weight: 700; text-align: right; }
+        .pos { color: var(--success); } .neg { color: var(--danger); }
+        
+        /* 批量操作欄 */
+        #bulk-toolbar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e293b; color: white; padding: 10px 20px; border-radius: 8px; display: none; align-items: center; gap: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); z-index: 100; }
+        .checkbox-col { width: 40px; text-align: center; }
+
+        /* --- 5. 買賣配對 (Card View) --- */
+        .split-view { display: grid; grid-template-columns: 320px 1fr; gap: 20px; height: 100%; }
+        .deal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 15px; align-content: start; overflow-y: auto; padding-bottom: 50px; }
+        .deal-card { background: white; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; transition: 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.02); height: 320px; }
+        .deal-card:hover { border-color: var(--accent); box-shadow: 0 8px 15px rgba(0,0,0,0.1); transform: translateY(-2px); }
+        .deal-header { background: #f8fafc; padding: 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 5px; }
+        .deal-title-input { border: none; background: transparent; font-weight: 800; color: var(--sidebar); font-size: 14px; width: 100%; }
+        .deal-title-input:focus { outline: 2px solid var(--accent); background: white; }
+        .deal-body { padding: 0; background: white; flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+        .deal-tx-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 11px; }
+        .deal-tx-row.in { background: #f0fdf4; border-left: 3px solid var(--success); }
+        .deal-tx-row.out { background: #fef2f2; border-left: 3px solid var(--danger); }
+        .deal-footer { padding: 8px; border-top: 1px solid var(--border); background: #f8fafc; display: flex; justify-content: space-between; align-items: center; }
+        .unmatched-item { background: white; padding: 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; cursor: grab; border-left: 4px solid transparent; transition: 0.2s; }
+        .unmatched-item:hover { border-color: var(--accent); transform: translateX(2px); }
+        .unmatched-item.in { border-left-color: var(--success); }
+        .unmatched-item.out { border-left-color: var(--danger); }
+        
+        .ai-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: white; padding: 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; }
+        .ai-input-group { display: flex; align-items: center; gap: 5px; border-right: 1px solid #e2e8f0; padding-right: 10px; }
+        .ai-input-group input { width: 80px; height: 28px; font-size: 12px; padding: 0 5px; text-align: right; }
+
+        /* --- 6. 報表與單據 --- */
+        .rpt-card { max-width: 900px; margin: 0 auto; background: white; padding: 40px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .rpt-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+        .rpt-table td { padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+        .rpt-head td { font-weight: 800; border-bottom: 2px solid #000; padding-bottom: 10px; }
+        .rpt-total td { font-weight: 900; border-top: 2px solid #000; font-size: 14px; padding-top: 10px; }
+        .a4-preview { width: 210mm; min-height: 297mm; background: white; padding: 20mm; margin: 0 auto; box-shadow: 0 0 15px rgba(0,0,0,0.1); font-family: "Times New Roman", serif; }
+        .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        .settings-card { background: white; padding: 20px; border-radius: 8px; border: 1px solid var(--border); }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 2000; }
+        .modal-box { background: white; padding: 25px; border-radius: 10px; width: 450px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+        #loader { position: fixed; inset: 0; background: white; z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+
+        @media print {
+            aside, header, .toolbar, .no-print { display: none !important; }
+            .view { position: relative; display: block !important; overflow: visible; padding: 0; height: auto; }
+            .rpt-card, .a4-preview { box-shadow: none; padding: 0; width: 100%; margin: 0; }
+            body { background: white; height: auto; overflow: visible; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader">
+        <i class="fa-solid fa-circle-notch fa-spin fa-2x" style="color:var(--accent);"></i>
+        <h3 style="margin-top:20px; color:var(--sidebar);">系統載入中...</h3>
+    </div>
+
+    <aside>
+        <div class="brand"><i class="fa-solid fa-car-side" style="color:#60a5fa;"></i> GOLD LAND v7.0</div>
+        <div class="menu">
+            <div class="label">DATA ENTRY</div>
+            <div class="nav-item active" onclick="nav('journal')" id="nav-journal"><i class="fa-solid fa-book"></i> 日記簿 (Journal)</div>
+            
+            <div class="label">TRADING</div>
+            <div class="nav-item" onclick="nav('deals')" id="nav-deals"><i class="fa-solid fa-handshake"></i> 買賣配對 (Deals)</div>
+            <div class="nav-item" onclick="nav('docs')" id="nav-docs"><i class="fa-solid fa-file-contract"></i> 單據中心 (Docs)</div>
+
+            <div class="label">ACCOUNTING BOOKS</div>
+            <div class="nav-item" onclick="nav('gl')" id="nav-gl"><i class="fa-solid fa-list-ol"></i> 總分類帳 (G/L)</div>
+            <div class="nav-item" onclick="nav('sub')" id="nav-sub"><i class="fa-solid fa-warehouse"></i> 明細帳 (存貨)</div>
+            <div class="nav-item" onclick="nav('financials')" id="nav-financials"><i class="fa-solid fa-chart-pie"></i> 財務三表 (Reports)</div>
+            
+            <div class="label">SYSTEM</div>
+            <div class="nav-item" onclick="nav('settings')" id="nav-settings"><i class="fa-solid fa-sliders"></i> 系統設定 (Settings)</div>
+            <div class="nav-item" onclick="exportData()"><i class="fa-solid fa-download"></i> 備份數據</div>
+            <div class="nav-item" onclick="hardReset()" style="color:#f87171;"><i class="fa-solid fa-power-off"></i> 重置系統</div>
+        </div>
+    </aside>
+
+    <main>
+        <header>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <h2 id="page-title" style="margin:0; font-size:18px; font-weight:800; color:var(--sidebar);">日記簿</h2>
+                <div style="display:flex; flex-direction:column; justify-content:center;">
+                    <span style="font-size:9px; color:#94a3b8; font-weight:bold; text-transform:uppercase;">Accounting Period</span>
+                    <span id="fiscal-badge" style="font-size:11px; color:var(--accent); font-weight:bold;">
+                        <i class="fa-solid fa-lock"></i> Auto-Detected
+                    </span>
+                </div>
+            </div>
+            <div style="font-size:11px; padding:4px 10px; background:#e2e8f0; border-radius:4px; font-weight:bold; color:#64748b;" id="db-status">Init...</div>
+        </header>
+
+        <div id="view-journal" class="view active">
+            <div class="toolbar">
+                <div style="position:relative; width: 250px;">
+                    <i class="fa-solid fa-search" style="position:absolute; left:10px; top:10px; color:#94a3b8;"></i>
+                    <input type="text" id="search" placeholder="搜索流水..." style="width:100%; padding-left:35px;" onkeyup="renderJournal()">
+                </div>
+                <select id="year-filter" onchange="state.page=1; renderJournal()" style="width:100px;"><option value="All">All</option></select>
+                <button class="btn btn-outline" onclick="runAutoClassify()" title="根據歷史和規則自動填充類別">
+                    <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--accent);"></i> AI 自動歸類
+                </button>
+                <div style="flex:1;"></div>
+                <button class="btn btn-primary" onclick="openTxModal()">+ 補單</button>
+                <label class="btn btn-outline" style="cursor:pointer;">
+                    <i class="fa-solid fa-upload"></i> 導入
+                    <input type="file" hidden accept=".json" onchange="importData(event)">
+                </label>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="checkbox-col"><input type="checkbox" onchange="toggleSelectAll(this)"></th>
+                            <th width="120" onclick="toggleSort('date')" style="cursor:pointer;">日期 <i class="fa-solid fa-sort"></i></th>
+                            <th onclick="toggleSort('merchant')" style="cursor:pointer;">摘要 (Merchant) <i class="fa-solid fa-sort"></i></th>
+                            <th width="150" style="text-align:right;" onclick="toggleSort('amount')" style="cursor:pointer;">金額 <i class="fa-solid fa-sort"></i></th>
+                            <th width="180">類別</th>
+                            <th width="80" style="text-align:center;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="journal-body"></tbody>
+                </table>
+            </div>
+            
+            <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;">
+                <span id="journal-info" style="font-size:12px; font-weight:bold; color:#64748b;">Page 1</span>
+                <div style="display:flex; gap:5px;">
+                    <button class="btn btn-outline btn-sm" onclick="changePage(-1)"><</button>
+                    <button class="btn btn-outline btn-sm" onclick="changePage(1)">></button>
+                </div>
+            </div>
+
+            <div id="bulk-toolbar">
+                <span id="bulk-count">已選 0 筆</span>
+                <select id="bulk-cat" style="width:150px; height:30px; background:#334155; color:white; border:1px solid #475569;"></select>
+                <button class="btn btn-accent btn-sm" onclick="applyBulkCategory()">套用類別</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteBulk()">刪除</button>
+                <button class="btn btn-outline btn-sm" onclick="clearBulkSelection()" style="color:white; border-color:#475569;">取消</button>
+            </div>
+        </div>
+
+        <div id="view-deals" class="view">
+            <div class="split-view">
+                <div class="table-wrap" style="display:flex; flex-direction:column; border:none; box-shadow:none; background:transparent;">
+                    <div style="padding:10px; background:var(--sidebar); color:white; font-weight:bold; display:flex; justify-content:space-between; border-radius:8px 8px 0 0; align-items:center;">
+                        <span><i class="fa-solid fa-inbox"></i> 待配對池</span>
+                        <div style="display:flex; align-items:center; gap:5px;">
+                            <span style="font-size:9px; font-weight:normal;">門檻 ></span>
+                            <input type="number" id="match-threshold" value="30000" style="width:60px; height:24px; font-size:11px; text-align:right; color:#0f172a; padding:0 5px;" onchange="updateMatchThreshold()">
+                            <button class="btn-sm" style="background:rgba(255,255,255,0.2); border:none; color:white; cursor:pointer;" onclick="toggleUnmatchedSort()"><i id="sort-icon-unmatched" class="fa-solid fa-arrow-up"></i></button>
+                        </div>
+                    </div>
+                    <div style="padding:5px; background:#e2e8f0; text-align:center;">
+                        <button id="btn-show-all" class="btn btn-outline btn-sm" style="width:100%; border:1px solid #cbd5e1; background:white; font-weight:bold;" onclick="toggleShowAllUnmatched()">
+                            👁️ 顯示所有 (強制模式)
+                        </button>
+                    </div>
+                    <div id="unmatched-diag" style="font-size:10px; color:#64748b; padding:5px 10px; background:#f1f5f9; border-bottom:1px solid #cbd5e1; text-align:center;">
+                        狀態: 讀取中...
+                    </div>
+                    <div id="unmatched-list" style="flex:1; overflow:auto; padding:10px; background:#e2e8f0; border:1px solid var(--border); border-top:none; border-radius:0 0 8px 8px; display:flex; flex-direction:column; gap:8px;"></div>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:15px; overflow:hidden;">
+                    <div class="ai-toolbar">
+                        <div style="font-weight:800; color:var(--accent); margin-right:10px;"><i class="fa-solid fa-robot"></i> AI 配對:</div>
+                        <div class="ai-input-group">
+                            <span>批次:</span>
+                            <input type="number" id="ai-batch-size" value="5">
+                            <span>單</span>
+                        </div>
+                        <div class="ai-input-group">
+                            <span>利潤:</span>
+                            <input type="number" id="ai-min-profit" value="2000">
+                            <span>~</span>
+                            <input type="number" id="ai-max-profit" value="100000">
+                        </div>
+                        <button class="btn btn-accent btn-sm" onclick="runAI_Match_Batch()"><i class="fa-solid fa-play"></i> 執行</button>
+                        <div style="flex:1;"></div>
+                        <button class="btn btn-primary btn-sm" onclick="addDeal()"><i class="fa-solid fa-plus"></i> 開新檔案</button>
+                    </div>
+                    <div id="deals-list" class="deal-grid"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-docs" class="view">
+            <div class="split-view" style="grid-template-columns: 300px 1fr;">
+                <div class="table-wrap">
+                    <div style="padding:15px; font-weight:bold; border-bottom:1px solid #e2e8f0;">已開單據</div>
+                    <div id="doc-list"></div>
+                </div>
+                <div style="background:#cbd5e1; overflow:auto; padding:40px; display:flex; justify-content:center;">
+                    <div id="doc-preview" class="a4-preview">
+                        <div style="text-align:center; color:#94a3b8; margin-top:150px;">預覽區域</div>
+                    </div>
+                </div>
+            </div>
+            <div class="no-print" style="position:absolute; bottom:30px; right:40px;">
+                <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print"></i> 列印單據</button>
+                <button class="btn btn-danger" onclick="deleteDoc()"><i class="fa-solid fa-trash"></i> 刪除</button>
+            </div>
+        </div>
+
+        <div id="view-financials" class="view" style="overflow:auto;">
+            <div class="toolbar no-print" style="justify-content:flex-end;">
+                <select id="rpt-year" onchange="renderReports()" style="font-weight:bold; width:100px;"><option value="2025">2025</option></select>
+                <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print"></i> 列印全套</button>
+            </div>
+            <div class="rpt-card">
+                <div class="rpt-head">
+                    <div style="font-size:24px; font-weight:900;">GOLD LAND AUTO TRADING CO.</div>
+                    <div style="font-size:14px; font-weight:bold; margin-top:5px; color:#64748b;">Financial Statements for year ended 31 Dec <span class="year-disp"></span></div>
+                </div>
+                <h3>1. 損益表 (Income Statement)</h3>
+                <table class="rpt-table"><tbody id="pl-body"></tbody></table>
+                <div style="page-break-before:always; height:30px;"></div>
+                <h3>2. 資產負債表 (Balance Sheet)</h3>
+                <table class="rpt-table"><tbody id="bs-body"></tbody></table>
+                <div style="page-break-before:always; height:30px;"></div>
+                <h3>3. 現金流量表 (Cash Flow Statement)</h3>
+                <table class="rpt-table"><tbody id="cf-body"></tbody></table>
+            </div>
+        </div>
+
+        <div id="view-gl" class="view">
+            <div class="toolbar">
+                <select id="gl-account" onchange="renderGL()" style="font-weight:bold; width:300px;"></select>
+                <select id="gl-year" onchange="renderGL()" style="width:100px;"><option value="2025">2025</option></select>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th width="120">日期</th><th>摘要</th><th class="num">借 (Dr)</th><th class="num">貸 (Cr)</th><th class="num">餘額 (Bal)</th></tr></thead>
+                    <tbody id="gl-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="view-sub" class="view">
+            <div class="toolbar"><div style="font-weight:bold; font-size:16px;">車輛庫存明細帳 (Inventory Ledger)</div></div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>狀態</th><th>車輛名稱 (Deal Name)</th><th>買入日期</th><th class="num">成本 (Cost)</th><th>賣出日期</th><th class="num">售價 (Sales)</th><th class="num">毛利 (GP)</th></tr></thead>
+                    <tbody id="sub-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="view-settings" class="view" style="overflow-y:auto;">
+            <div class="settings-grid">
+                <div class="settings-card">
+                    <div class="settings-title"><span><i class="fa-solid fa-calendar-check"></i> 財務年度 (Fiscal Year)</span></div>
+                    <div style="display:flex; gap:10px; flex-direction:column;">
+                        <label style="font-size:12px; font-weight:bold;">開始日期</label><input type="date" id="set-start" onchange="saveSettings()">
+                        <label style="font-size:12px; font-weight:bold;">結束日期</label><input type="date" id="set-end" onchange="saveSettings()">
+                        <button class="btn btn-outline btn-sm" onclick="autoDetectPeriod()">自動偵測數據日期</button>
+                    </div>
+                </div>
+                
+                <div class="settings-card">
+                    <div class="settings-title"><span><i class="fa-solid fa-magic"></i> 自動歸類規則 (關鍵字 -> 類別)</span></div>
+                    <div style="display:flex; gap:5px; margin-bottom:10px;">
+                        <input type="text" id="rule-key" placeholder="關鍵字 (例: Parking)" style="flex:1;">
+                        <select id="rule-val" style="flex:1;"></select>
+                        <button class="btn btn-primary" onclick="addRule()">+</button>
+                    </div>
+                    <div id="list-rules" style="display:flex; flex-wrap:wrap;"></div>
+                    <div style="font-size:11px; color:#64748b; margin-top:5px;">* 固定開支可在此設定，點擊「AI 自動歸類」時會自動套用。</div>
+                </div>
+
+                <div class="settings-card">
+                    <div class="settings-title"><span><i class="fa-solid fa-list-check"></i> 會計科目 (Categories)</span></div>
+                    <div style="display:flex; gap:5px; margin-bottom:10px;"><input type="text" id="new-cat" placeholder="新增..."><button class="btn btn-primary" onclick="addSettingItem('categories', 'new-cat')">+</button></div>
+                    <div id="list-categories" style="display:flex; flex-wrap:wrap;"></div>
+                </div>
+                <div class="settings-card">
+                    <div class="settings-title"><span><i class="fa-solid fa-users"></i> 客戶名單</span></div>
+                    <div style="display:flex; gap:5px; margin-bottom:10px;"><input type="text" id="new-cust" placeholder="新增..."><button class="btn btn-primary" onclick="addSettingItem('customers', 'new-cust')">+</button></div>
+                    <div id="list-customers" style="display:flex; flex-wrap:wrap;"></div>
+                </div>
+                <div class="settings-card">
+                    <div class="settings-title"><span><i class="fa-solid fa-car"></i> 車型清單</span></div>
+                    <div style="display:flex; gap:5px; margin-bottom:10px;"><input type="text" id="new-model" placeholder="新增..."><button class="btn btn-primary" onclick="addSettingItem('models', 'new-model')">+</button></div>
+                    <div id="list-models" style="display:flex; flex-wrap:wrap;"></div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <div id="tx-modal" class="modal-overlay">
+        <div class="modal-box">
+            <h3 style="margin-top:0;">流水編輯</h3>
+            <input type="hidden" id="m-id">
+            <div style="display:flex; flex-direction:column; gap:15px; margin-top:20px;">
+                <input type="date" id="m-date">
+                <input type="text" id="m-desc" placeholder="摘要">
+                <input type="number" id="m-amt" placeholder="金額 (正=收, 負=支)">
+                <select id="m-cat"></select>
+                <div style="display:flex; gap:10px;"><button class="btn btn-primary" style="flex:1;" onclick="saveTx()">保存</button><button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('tx-modal').style.display='none'">取消</button></div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="doc-modal" class="modal-overlay">
+        <div class="modal-box" style="width:500px;">
+            <h3 style="margin-top:0;">開單</h3>
+            <input type="hidden" id="doc-deal-id">
+            <div style="display:flex; flex-direction:column; gap:15px; margin-top:20px;">
+                <select id="doc-type"><option value="Invoice">發票</option><option value="Contract">合約</option><option value="Receipt">收據</option></select>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><div><label style="font-size:12px;">車型</label><input type="text" id="doc-model" list="dl-models"></div><div><label style="font-size:12px;">車架號</label><input type="text" id="doc-vin"></div></div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><div><label style="font-size:12px;">成交價</label><input type="number" id="doc-price"></div><div><label style="font-size:12px;">訂金</label><input type="number" id="doc-deposit" value="0"></div></div>
+                <div><label style="font-size:12px;">買家</label><input type="text" id="doc-buyer" list="dl-customers"></div>
+                <div style="display:flex; gap:10px;"><button class="btn btn-accent" style="flex:1;" onclick="createDoc()">生成</button><button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('doc-modal').style.display='none'">取消</button></div>
+                <datalist id="dl-models"></datalist><datalist id="dl-customers"></datalist>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const DB_NAME="GLA_DB_MASTER"; 
+        const DEFAULT_CATS=["Sales","Cost of Sales","Rental Income","Rent","Salary","Parking","Office Exp","Director Drawings","Uncategorized"];
+        let db, state={transactions:[], deals:[], docs:[], settings:{periodStart:'2025-01-01',periodEnd:'2025-12-31',categories:DEFAULT_CATS,customers:[],models:[], rules:[]}, page:1, pageSize:100, sortKey:'date', sortDesc:false, unmatchedSortAsc:true, matchThreshold: 30000, showAllUnmatched: false, selectedIds: new Set() };
+
+        window.onload=async()=>{try{const p=openDB();const t=new Promise((_,r)=>setTimeout(()=>r("T"),2000));db=await Promise.race([p,t]);await loadData();document.getElementById('db-status').innerText="🟢 線上";}catch{document.getElementById('db-status').innerText="🔴 離線";}document.getElementById('loader').style.display='none';};
+        function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open(DB_NAME,1);r.onupgradeneeded=e=>e.target.result.createObjectStore("data");r.onsuccess=e=>res(e.target.result);r.onerror=rej;});}
+        function loadData(){return new Promise(res=>{const tx=db.transaction("data","readonly");tx.objectStore("data").get("state").onsuccess=e=>{if(e.target.result){state={...state,...e.target.result}; if(!state.settings.rules) state.settings.rules=[]; if(!state.selectedIds) state.selectedIds=new Set();} sanitizeData(); autoDetectPeriod(); initUI(); res();};});}
+        function sanitizeData() {state.transactions.forEach(t => {if(typeof t.amount === 'string') t.amount = parseFloat(t.amount.replace(/,/g,'')) || 0;});}
+        async function saveData(){if(db){const tx=db.transaction("data","readwrite"); const toSave = {...state, selectedIds: undefined}; tx.objectStore("data").put(toSave,"state");}refreshView();}
+        function initUI(){document.getElementById('set-start').value=state.settings.periodStart;document.getElementById('set-end').value=state.settings.periodEnd;document.getElementById('match-threshold').value=state.matchThreshold;updateFiscalBadge();renderSettingsList();populateGLAccounts();nav('journal');}
+        
+        function autoDetectPeriod() {
+            if(state.transactions.length > 0) {
+                const dates = state.transactions.map(t=>t.date).sort();
+                const min = dates[0], max = dates[dates.length-1];
+                if(min < state.settings.periodStart) state.settings.periodStart = min;
+                if(max > state.settings.periodEnd) state.settings.periodEnd = max;
+            }
+        }
+
+        function nav(id){document.querySelectorAll('.view').forEach(e=>e.classList.remove('active'));document.getElementById('view-'+id).classList.add('active');document.querySelectorAll('.nav-item').forEach(e=>e.classList.remove('active'));document.getElementById('nav-'+id).classList.add('active');document.getElementById('page-title').innerText=document.getElementById('nav-'+id).innerText;refreshView();}
+        function refreshView(){const a=document.querySelector('.view.active').id;if(a==='view-journal')renderJournal();if(a==='view-deals')renderDeals();if(a==='view-docs')renderDocs();if(a==='view-gl')renderGL();if(a==='view-sub')renderSub();if(a==='view-financials')renderReports();if(a==='view-settings')renderSettingsList();}
+        function isInPeriod(d){return d>=state.settings.periodStart&&d<=state.settings.periodEnd;}
+        function updateFiscalBadge(){document.getElementById('fiscal-badge').innerHTML=`<i class="fa-solid fa-lock"></i> ${state.settings.periodStart} ~ ${state.settings.periodEnd}`;document.querySelectorAll('.year-disp').forEach(e=>e.innerText=`${state.settings.periodStart}~${state.settings.periodEnd}`);}
+        
+        // --- 1. Journal & Bulk Ops (v7.0) ---
+        function toggleSort(k){if(state.sortKey===k)state.sortDesc=!state.sortDesc;else{state.sortKey=k;state.sortDesc=false;}renderJournal();}
+        
+        function renderJournal(){
+            const bod=document.getElementById('journal-body'); const s=document.getElementById('search').value.toLowerCase(); const y=document.getElementById('year-filter').value;
+            let l=state.transactions.filter(t=>isInPeriod(t.date)&&(t.merchant+t.amount).toLowerCase().includes(s));
+            l.sort((a,b)=>{let va=a[state.sortKey],vb=b[state.sortKey];if(state.sortKey==='amount'){va=parseFloat(va);vb=parseFloat(vb);}if(va<vb)return state.sortDesc?1:-1;if(va>vb)return state.sortDesc?-1:1;return 0;});
+            const mp=Math.ceil(l.length/state.pageSize)||1; if(state.page>mp)state.page=mp; if(state.page<1)state.page=1;
+            
+            bod.innerHTML=l.slice((state.page-1)*state.pageSize,state.page*state.pageSize).map(t=>`<tr><td class="checkbox-col"><input type="checkbox" ${state.selectedIds.has(t.id)?'checked':''} onchange="toggleSelect('${t.id}')"></td><td style="font-family:monospace;color:#64748b;">${t.date}</td><td style="font-weight:600;cursor:pointer;" onclick="editTx('${t.id}')">${t.merchant}</td><td class="num ${t.amount>=0?'pos':'neg'}">${fmt(t.amount)}</td><td><span class="tag-pill">${t.category||'-'}</span></td><td style="text-align:center;"><button onclick="editTx('${t.id}')" style="color:var(--accent);background:none;padding:4px;"><i class="fa-solid fa-pen"></i></button><button onclick="delTx('${t.id}')" style="color:var(--danger);background:none;padding:4px;"><i class="fa-solid fa-trash"></i></button></td></tr>`).join('');
+            document.getElementById('journal-info').innerText=`Page ${state.page}/${mp} (Total: ${l.length})`;
+            updateBulkToolbar();
+        }
+        function changePage(d){state.page+=d;renderJournal();}
+        
+        // Bulk Logic
+        function toggleSelect(id) { if(state.selectedIds.has(id)) state.selectedIds.delete(id); else state.selectedIds.add(id); updateBulkToolbar(); }
+        function toggleSelectAll(cb) {
+            const visibleIds = Array.from(document.querySelectorAll('#journal-body input[type="checkbox"]')).map(el => el.getAttribute('onchange').match(/'([^']+)'/)[1]);
+            visibleIds.forEach(id => { if(cb.checked) state.selectedIds.add(id); else state.selectedIds.delete(id); });
+            renderJournal();
+        }
+        function updateBulkToolbar() {
+            const bar = document.getElementById('bulk-toolbar'); const sel = document.getElementById('bulk-cat');
+            if(state.selectedIds.size > 0) {
+                bar.style.display = 'flex';
+                document.getElementById('bulk-count').innerText = `已選 ${state.selectedIds.size} 筆`;
+                if(sel.options.length === 0) state.settings.categories.forEach(c => sel.add(new Option(c,c)));
+            } else {
+                bar.style.display = 'none';
+            }
+        }
+        function clearBulkSelection() { state.selectedIds.clear(); renderJournal(); }
+        function deleteBulk() { if(confirm(`確定刪除選中的 ${state.selectedIds.size} 筆記錄？`)) { state.transactions = state.transactions.filter(t => !state.selectedIds.has(t.id)); state.selectedIds.clear(); saveData(); } }
+        function applyBulkCategory() {
+            const cat = document.getElementById('bulk-cat').value;
+            state.transactions.forEach(t => { if(state.selectedIds.has(t.id)) t.category = cat; });
+            state.selectedIds.clear(); saveData();
+        }
+
+        // --- AI Auto Classify (v7.0) ---
+        function runAutoClassify() {
+            const brain = {};
+            // 1. Learn from history
+            state.transactions.forEach(t => { if(t.category !== 'Uncategorized') brain[t.merchant] = t.category; });
+            
+            let count = 0;
+            state.transactions.forEach(t => {
+                if(t.category === 'Uncategorized') {
+                    // Strategy A: Exact Match History
+                    if(brain[t.merchant]) { t.category = brain[t.merchant]; count++; return; }
+                    
+                    // Strategy B: Rules (Keywords)
+                    const rule = state.settings.rules.find(r => t.merchant.toLowerCase().includes(r.keyword.toLowerCase()));
+                    if(rule) { t.category = rule.category; count++; }
+                }
+            });
+            saveData();
+            alert(`AI 已自動歸類 ${count} 筆流水！`);
+        }
+
+        // --- Settings: Rules ---
+        function addRule() {
+            const k = document.getElementById('rule-key').value; const v = document.getElementById('rule-val').value;
+            if(k && v) { state.settings.rules.push({keyword:k, category:v}); saveData(); renderSettingsList(); document.getElementById('rule-key').value=""; }
+        }
+        function delRule(k) { if(confirm("Del?")) { state.settings.rules = state.settings.rules.filter(r => r.keyword !== k); saveData(); renderSettingsList(); } }
+
+        // Deals
+        function updateMatchThreshold() { state.matchThreshold = parseFloat(document.getElementById('match-threshold').value) || 30000; saveData(); }
+        function toggleUnmatchedSort(){state.unmatchedSortAsc=!state.unmatchedSortAsc; document.getElementById('sort-icon-unmatched').className=state.unmatchedSortAsc?"fa-solid fa-arrow-up":"fa-solid fa-arrow-down"; renderDeals();}
+        function resetDealFilters() { state.matchThreshold = 0; document.getElementById('match-threshold').value = 0; renderDeals(); }
+        
+        function toggleShowAllUnmatched() {
+            state.showAllUnmatched = !state.showAllUnmatched;
+            const btn = document.getElementById('btn-show-all');
+            if(state.showAllUnmatched) { btn.classList.add('btn-active'); btn.innerHTML = "👁️ 已顯示所有數據 (診斷模式)"; } else { btn.classList.remove('btn-active'); btn.innerHTML = "👁️ 顯示所有 (診斷模式)"; }
+            renderDeals();
+        }
+
+        function runAI_Match_Batch() {
+            const limit = parseInt(document.getElementById('ai-batch-size').value) || 5;
+            const minP = parseFloat(document.getElementById('ai-min-profit').value) || 0;
+            const maxP = parseFloat(document.getElementById('ai-max-profit').value) || 999999;
+            if(!confirm(`AI Start?`))return;
+            let count = 0;
+            const pool = state.transactions.filter(t => Math.abs(t.amount)>state.matchThreshold && !t.matched && isInPeriod(t.date)).sort((a,b)=>new Date(a.date)-new Date(b.date));
+            for(let i=0; i<pool.length; i++) {
+                if(count >= limit) break;
+                const buy = pool[i];
+                if(buy.amount < 0 && !buy.matched) {
+                    const buyDate = new Date(buy.date);
+                    const candidates = [];
+                    let currentSales = 0;
+                    for(let j=i+1; j<pool.length; j++) {
+                        const sell = pool[j];
+                        if(sell.amount > 0 && !sell.matched) {
+                            const diff = (new Date(sell.date) - buyDate)/(1000*3600*24);
+                            if(diff > 120) break;
+                            if((currentSales + sell.amount + buy.amount) <= maxP) {
+                                candidates.push(sell);
+                                currentSales += sell.amount;
+                            }
+                        }
+                    }
+                    const profit = currentSales + buy.amount;
+                    if(profit >= minP && profit <= maxP && candidates.length > 0) {
+                        const dealName = "Auto: " + buy.merchant.slice(0,15);
+                        const txIds = [buy.id];
+                        candidates.forEach(c => { txIds.push(c.id); c.matched = true; c.category = "Sales"; });
+                        const ref=`D${new Date().getFullYear().toString().slice(-2)}${(state.deals.length+1).toString().padStart(3,'0')}`;
+                        state.deals.unshift({ id: 'd'+Date.now()+Math.random(), refNo:ref, name: dealName, txIds: txIds });
+                        buy.matched = true; buy.category = "Cost of Sales"; count++;
+                    }
+                }
+            }
+            saveData(); alert(`Matched ${count}`); nav('deals');
+        }
+
+        function renderDeals(){
+            const box=document.getElementById('unmatched-list'); const grid=document.getElementById('deals-list'); const used=new Set(state.deals.flatMap(d=>d.txIds));
+            const diag = document.getElementById('unmatched-diag');
+            if(!box || !grid) return;
+
+            let list;
+            if(state.showAllUnmatched) {
+                list = state.transactions.filter(t => !used.has(t.id));
+            } else {
+                list = state.transactions.filter(t => !used.has(t.id) && isInPeriod(t.date) && (Math.abs(t.amount)>state.matchThreshold || t.category.includes('Sales') || t.category.includes('Cost')));
+            }
+            
+            list.sort((a,b)=>{const da=new Date(a.date),db=new Date(b.date);return state.unmatchedSortAsc?da-db:db-da;});
+            if(document.getElementById('unmatched-count')) document.getElementById('unmatched-count').innerText=list.length;
+            
+            const total = state.transactions.length;
+            const matched = used.size;
+            const hidden = total - matched - list.length;
+            if(diag) diag.innerHTML = `狀態: 總數 ${total} | 已配對 ${matched} | 隱藏 ${hidden}`;
+
+            if(list.length === 0) {
+                box.innerHTML = `<div style="text-align:center; padding:20px; color:#94a3b8; font-size:12px;">無數據<br>請檢查: 日期範圍 / 門檻<br>或點擊上方「顯示所有」</div>`;
+            } else {
+                box.innerHTML=list.map(t=>`<div class="unmatched-item ${t.amount>=0?'in':'out'}" draggable="true" ondragstart="drag(event, '${t.id}')"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;"><span>${t.date}</span><span style="font-weight:bold;">${fmt(t.amount)}</span></div><div style="font-size:12px;font-weight:bold;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;">${t.merchant}</div></div>`).join('');
+            }
+            
+            grid.innerHTML=state.deals.map(d=>{
+                const txs=state.transactions.filter(t=>d.txIds.includes(t.id)); txs.sort((a,b)=>new Date(a.date)-new Date(b.date));
+                const p=txs.reduce((s,t)=>s+t.amount,0); const sal=txs.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0);
+                const stat=sal>0?"SOLD":"STOCK"; const cls=sal>0?"status-sold":"status-stock";
+                return `<div class="deal-card" ondragover="allowDrop(event)" ondrop="drop(event, '${d.id}')"><div class="deal-header"><div class="deal-ref">${d.refNo||'NO-REF'}</div><div class="deal-title-row"><input type="text" class="deal-title-input" value="${d.name}" onchange="renameDeal('${d.id}', this.value)"><div class="deal-status ${cls}" style="font-size:10px;padding:2px 6px;border-radius:4px;font-weight:700;text-transform:uppercase;background:${sal>0?'#dcfce7':'#fef9c3'};color:${sal>0?'#166534':'#854d0e'};">${stat}</div></div><div class="deal-profit ${p>=0?'pos':'neg'}" style="font-family:monospace;font-weight:900;font-size:15px;">${fmt(p)}</div></div><div class="deal-body">${txs.map(t=>`<div class="deal-tx-row ${t.amount>=0?'in':'out'}"><div class="tx-info"><div class="tx-date" style="font-size:10px;color:#94a3b8;">${t.date}</div><div class="tx-desc" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.merchant}</div></div><div class="tx-amt ${t.amount>=0?'pos':'neg'}">${fmt(t.amount)}</div><i class="fa-solid fa-times tx-action" style="cursor:pointer;" onclick="removeTx('${d.id}','${t.id}')"></i></div>`).join('')}</div><div class="deal-footer"><button class="btn btn-outline btn-sm" style="color:var(--danger);border:none;" onclick="delDeal('${d.id}')">刪除</button><button class="btn btn-primary btn-sm" onclick="openDocModal('${d.id}')">開單</button></div></div>`;
+            }).join('');
+        }
+
+        // Docs, Reports, GL, Settings, Utils (Same as v6.9)
+        function openDocModal(did){const d=state.deals.find(x=>x.id===did);if(!d)return; const txs=state.transactions.filter(t=>d.txIds.includes(t.id)); const p=txs.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0); document.getElementById('doc-deal-id').value=did; document.getElementById('doc-model').value=d.name.replace("Auto: ",""); document.getElementById('doc-price').value=p; const m=document.getElementById('dl-models'),c=document.getElementById('dl-customers'); m.innerHTML=state.settings.models.map(x=>`<option value="${x}">`).join(''); c.innerHTML=state.settings.customers.map(x=>`<option value="${x}">`).join(''); document.getElementById('doc-modal').style.display='flex';}
+        function createDoc(){const did=document.getElementById('doc-deal-id').value, type=document.getElementById('doc-type').value, mod=document.getElementById('doc-model').value, buy=document.getElementById('doc-buyer').value||"Guest", pr=parseFloat(document.getElementById('doc-price').value)||0, vin=document.getElementById('doc-vin').value, dep=parseFloat(document.getElementById('doc-deposit').value)||0, bal=pr-dep, dt=new Date().toISOString().slice(0,10), no=`${type.substr(0,3).toUpperCase()}-${dt.replace(/-/g,'')}-${state.docs.length+1}`; if(mod&&!state.settings.models.includes(mod))state.settings.models.push(mod); if(buy!=="Guest"&&!state.settings.customers.includes(buy))state.settings.customers.push(buy); let c=`<h1 style="text-align:center;">GOLD LAND AUTO</h1><hr><h2>${type}</h2><p>No: ${no}</p><p>Date: ${dt}</p><p>To: ${buy}</p><p>Car: ${mod}</p><p>VIN: ${vin}</p><h3>Total: HK$ ${fmt(pr)}</h3>`; if(type==='Contract')c+=`<p>Deposit: ${fmt(dep)}</p><p>Balance: ${fmt(bal)}</p><br><br>Seller: ________ Buyer: ________`; state.docs.unshift({id:'doc'+Date.now(), title:`${type} - ${mod}`, date:dt, content:c}); saveData(); document.getElementById('doc-modal').style.display='none'; renderSettingsList(); nav('docs'); previewDoc(state.docs[0]);}
+        function renderDocs(){document.getElementById('doc-list').innerHTML=state.docs.map(d=>`<div onclick='previewDoc(${JSON.stringify(d)})' style="padding:12px;border-bottom:1px solid #f1f5f9;cursor:pointer;"><div style="font-weight:bold;font-size:13px;">${d.title}</div><div style="font-size:11px;color:#64748b;">${d.date}</div></div>`).join('');}
+        function previewDoc(d){currentDocId=d.id;document.getElementById('doc-preview').innerHTML=d.content;} let currentDocId=null; function deleteDoc(){if(currentDocId&&confirm("Del?")){state.docs=state.docs.filter(d=>d.id!==currentDocId);document.getElementById('doc-preview').innerHTML="";currentDocId=null;saveData();}}
+        function renderReports(){const txs=state.transactions.filter(t=>isInPeriod(t.date)); const cats={}; let bank=0; state.settings.categories.forEach(c=>cats[c]=0); txs.forEach(t=>{const c=t.category||"Uncategorized"; cats[c]=(cats[c]||0)+t.amount; bank+=t.amount;}); let inc=0,cos=0,exp=0; let pl=`<tr class="rpt-head"><td colspan="2">REVENUE</td></tr>`; for(let c in cats)if(cats[c]>0||c.includes('Income')||c.includes('Sales'))if(cats[c]!==0){inc+=cats[c];pl+=row(c,cats[c]);} pl+=`<tr class="rpt-head"><td colspan="2" style="padding-top:20px;">COST OF SALES</td></tr>`; for(let c in cats)if(c.includes('Cost')||c.includes('Purchase'))if(cats[c]!==0){cos+=Math.abs(cats[c]);pl+=row(c,cats[c]);} const gp=inc-cos; pl+=`<tr class="rpt-total"><td>GROSS PROFIT</td><td class="rpt-num">${fmt(gp)}</td></tr><tr class="rpt-head"><td colspan="2" style="padding-top:20px;">EXPENSES</td></tr>`; for(let c in cats)if(cats[c]<0&&!c.includes('Cost')&&!c.includes('Purchase')){exp+=Math.abs(cats[c]);pl+=row(c,cats[c]);} const net=gp-exp; pl+=`<tr class="rpt-total"><td>NET PROFIT</td><td class="rpt-num">${fmt(net)}</td></tr>`; document.getElementById('pl-body').innerHTML=pl; const stk=Math.abs(state.transactions.filter(t=>t.amount<0&&t.category.includes('Cost')&&!t.matched&&isInPeriod(t.date)).reduce((s,t)=>s+t.amount,0)); let bs=`<tr class="rpt-head"><td colspan="2">ASSETS</td></tr>`; bs+=row("Cash at Bank",bank); bs+=row("Inventory",stk); bs+=`<tr class="rpt-total"><td>TOTAL ASSETS</td><td class="rpt-num">${fmt(bank+stk)}</td></tr>`; bs+=`<tr class="rpt-head"><td colspan="2" style="padding-top:20px;">EQUITY</td></tr>`; bs+=row("Retained Earnings",net+stk); bs+=`<tr class="rpt-total"><td>TOTAL EQUITY</td><td class="rpt-num">${fmt(bank+stk)}</td></tr>`; document.getElementById('bs-body').innerHTML=bs; let cf=`<tr class="rpt-head"><td colspan="2">OPERATING</td></tr>`; cf+=row("Receipts",inc); cf+=row("Payments (Cars)",-cos); cf+=row("Payments (Exp)",-exp); cf+=`<tr class="rpt-total"><td>NET CASH</td><td class="rpt-num">${fmt(inc-cost-exp)}</td></tr>`; document.getElementById('cf-body').innerHTML=cf;}
+        function row(n,v){return `<tr><td>${n}</td><td class="rpt-num">${v<0?`(${fmt(Math.abs(v))})`:fmt(v)}</td></tr>`;}
+        function renderGL(){const ac=document.getElementById('gl-account').value; const l=state.transactions.filter(t=>isInPeriod(t.date)&&(ac==='Cash'||t.category===ac)).sort((a,b)=>new Date(a.date)-new Date(b.date)); let b=0; document.getElementById('gl-body').innerHTML=l.map(t=>{const dr=ac==='Cash'?(t.amount>0?t.amount:0):(t.amount<0?Math.abs(t.amount):0), cr=ac==='Cash'?(t.amount<0?Math.abs(t.amount):0):(t.amount>0?t.amount:0); b+=(dr-cr); return `<tr><td>${t.date}</td><td>${t.merchant}</td><td class="num">${dr?fmt(dr):''}</td><td class="num">${cr?fmt(cr):''}</td><td class="num">${fmt(b)}</td></tr>`;}).join('');}
+        function renderSub(){const pd=state.deals.filter(d=>{const dt=state.transactions.filter(t=>d.txIds.includes(t.id)); return dt.some(t=>isInPeriod(t.date));}); document.getElementById('sub-body').innerHTML=pd.map(d=>{const tx=state.transactions.filter(t=>d.txIds.includes(t.id)), c=tx.filter(t=>t.amount<0).reduce((s,t)=>s+t.amount,0), sl=tx.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0); return `<tr><td><span style="font-size:10px;padding:2px 5px;background:${sl>0?'#dcfce7':'#fef9c3'};border-radius:4px;">${d.refNo||'-'}</span></td><td>${d.name}</td><td>-</td><td class="num neg">${fmt(Math.abs(c))}</td><td>-</td><td class="num pos">${fmt(sl)}</td><td class="num">${fmt(sl+c)}</td></tr>`;}).join('');}
+        function saveSettings(){state.settings.periodStart=document.getElementById('set-start').value; state.settings.periodEnd=document.getElementById('set-end').value; saveData(); updateFiscalBadge(); alert("Updated");}
+        function addSettingItem(k,id){const v=document.getElementById(id).value; if(v&&!state.settings[k].includes(v)){state.settings[k].push(v); saveData(); renderSettingsList(); document.getElementById(id).value="";}}
+        function delSettingItem(k,v){if(confirm("Del?")){state.settings[k]=state.settings[k].filter(x=>x!==v); saveData(); renderSettingsList();}}
+        function renderSettingsList(){
+            ['categories','customers','models'].forEach(k=>{
+                const el = document.getElementById('list-'+k);
+                if(el) el.innerHTML=state.settings[k].map(x=>`<span class="tag-pill">${x}<span class="tag-delete" onclick="delSettingItem('${k}','${x}')">&times;</span></span>`).join('');
+            });
+            const ruleList = document.getElementById('list-rules');
+            if(ruleList) ruleList.innerHTML=state.settings.rules.map(r=>`<span class="tag-pill">${r.keyword} ➝ ${r.category}<span class="tag-delete" onclick="delRule('${r.keyword}')">&times;</span></span>`).join('');
+            
+            const mCat=document.getElementById('m-cat'); if(mCat){mCat.innerHTML=""; state.settings.categories.forEach(c=>mCat.add(new Option(c,c)));}
+            const bCat=document.getElementById('bulk-cat'); if(bCat){bCat.innerHTML=""; state.settings.categories.forEach(c=>bCat.add(new Option(c,c)));}
+            const rVal=document.getElementById('rule-val'); if(rVal){rVal.innerHTML=""; state.settings.categories.forEach(c=>rVal.add(new Option(c,c)));}
+            populateGLAccounts();
+        }
+        function populateGLAccounts(){const gl=document.getElementById('gl-account'), c=gl.value; gl.innerHTML="<option value='Cash'>Cash at Bank</option>"; const all=new Set([...state.settings.categories,...state.transactions.map(t=>t.category)]); [...all].sort().forEach(x=>{if(x&&x!=='Uncategorized')gl.add(new Option(x,x));}); if(c)gl.value=c;}
+        function fmt(n){return new Intl.NumberFormat('en-HK',{minimumFractionDigits:2}).format(n);}
+        function openTxModal(){renderSettingsList(); document.getElementById('tx-modal').style.display='flex';}
+        function editTx(id){const t=state.transactions.find(x=>x.id===id); document.getElementById('m-id').value=t.id; document.getElementById('m-date').value=t.date; document.getElementById('m-desc').value=t.merchant; document.getElementById('m-amt').value=t.amount; document.getElementById('m-cat').value=t.category; openTxModal();}
+        function saveTx(){const id=document.getElementById('m-id').value; const tx={id:id||'t'+Date.now(), date:document.getElementById('m-date').value, merchant:document.getElementById('m-desc').value, amount:parseFloat(document.getElementById('m-amt').value), category:document.getElementById('m-cat').value, year:parseInt(document.getElementById('m-date').value.split('-')[0])}; if(id){const i=state.transactions.findIndex(x=>x.id===id);state.transactions[i]=tx;}else state.transactions.push(tx); saveData(); document.getElementById('tx-modal').style.display='none';}
+        function delTx(id){if(confirm("Del?")){state.transactions=state.transactions.filter(t=>t.id!==id); saveData();}}
+        function importData(e){const r=new FileReader(); r.onload=ev=>{const j=JSON.parse(ev.target.result); const l=j.data||j.transactions||j; if(Array.isArray(l)){const ids=new Set(state.transactions.map(t=>t.id)); l.forEach(t=>{if(!ids.has(t.id))state.transactions.push(t)}); saveData(); alert("Done"); window.location.reload();}}; r.readAsText(e.target.files[0]);}
+        function exportData(){const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:"application/json"})); a.download="Backup.json"; a.click();}
+        function hardReset(){if(confirm("Reset?")){indexedDB.deleteDatabase(DB_NAME); location.reload();}}
+        function updateYearFilter(){const ys=[...new Set(state.transactions.map(t=>t.year))].sort().reverse(); const s=document.getElementById('year-filter'); const r=document.getElementById('rpt-year'); const g=document.getElementById('gl-year'); if(s.options.length===1) ys.forEach(y=>{s.add(new Option(y,y)); r.add(new Option(y,y)); g.add(new Option(y,y));});}
+        window.allowDrop=e=>e.preventDefault(); window.drag=(e,id)=>e.dataTransfer.setData("id",id);
+        window.drop=(e,did)=>{e.preventDefault(); const tid=e.dataTransfer.getData("id"); const deal=state.deals.find(d=>d.id===did); const tx=state.transactions.find(t=>t.id===tid); if(deal&&tx&&!deal.txIds.includes(tid)){deal.txIds.push(tid); tx.category=tx.amount>0?"Sales":"Cost of Sales"; saveData();}};
+        window.removeTx=(did,tid)=>{const d=state.deals.find(x=>x.id===did); if(d){d.txIds=d.txIds.filter(x=>x!==tid); saveData();}};
+        window.addDeal=()=>{const n=prompt("Name:"); if(n){const ref=`D${new Date().getFullYear().toString().slice(-2)}${(state.deals.length+1).toString().padStart(3,'0')}`; state.deals.unshift({id:'d'+Date.now(), refNo:ref, name:n, txIds:[]}); saveData();}};
+        window.delDeal=(id)=>{if(confirm("Del?")){state.deals=state.deals.filter(d=>d.id!==id); saveData();}};
+        window.renameDeal=(id,n)=>{const d=state.deals.find(x=>x.id===id); if(d){d.name=n; saveData();}};
+    </script>
+</body>
+</html>
